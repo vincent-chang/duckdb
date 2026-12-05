@@ -1,0 +1,62 @@
+name: ci-image
+
+on:
+  push:
+    branches:
+      - main
+      - "duckdb-*"
+      - "vengine-2.*"
+    paths:
+      - "scripts/ci/manylinux.Dockerfile"
+      - "scripts/ci/setup-manylinux.sh"
+      - ".github/workflows/ci-image.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+# GHCR packages must be public so GitLab runners can pull them anonymously.
+# GITHUB_TOKEN cannot change user-package visibility; set it once in the
+# GitHub package settings after the first push.
+
+concurrency:
+  group: ci-image-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  IMAGE_NAMESPACE: ghcr.io/${{ github.repository_owner }}/duckdb-ci
+
+jobs:
+  build:
+    name: manylinux2014-${{ matrix.arch }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+            base: quay.io/pypa/manylinux2014_x86_64@sha256:dc58399aca4cfb0de257f92e2de71b4f8421e60cce8542fcd5e28df0c0760942
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+            base: quay.io/pypa/manylinux2014_aarch64@sha256:db68ee9e5e879da5945dfbc8cab446f02245da6522aca0a9e4cda9256c911d2f
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: scripts/ci
+          file: scripts/ci/manylinux.Dockerfile
+          build-args: BASE_IMAGE=${{ matrix.base }}
+          push: true
+          tags: |
+            ${{ env.IMAGE_NAMESPACE }}/manylinux2014-${{ matrix.arch }}:latest
+            ${{ env.IMAGE_NAMESPACE }}/manylinux2014-${{ matrix.arch }}:${{ github.sha }}
+          cache-from: type=gha,scope=ci-${{ matrix.arch }}
+          cache-to: type=gha,mode=max,scope=ci-${{ matrix.arch }}
