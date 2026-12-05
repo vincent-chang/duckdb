@@ -363,5 +363,8 @@ generated_extension_loader_package_build.cpp
 # Claude Code project files
 .claude/
 
+# OhMyOpenCode project files
+.omo/
+
 # clangd tidy/format cache
 .cache
